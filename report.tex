@@ -1,0 +1,382 @@
+\documentclass[11pt, a4paper]{article}
+
+% Packages
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern} % Modernizes the default LaTeX STEM font
+\usepackage[english]{babel}
+\usepackage{amsmath, amssymb, amsfonts}
+\usepackage{titlesec}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{caption}
+\usepackage[nottoc, notlof, notlot]{tocbibind}
+\usepackage{parskip} % Removes first-line indent and adds paragraph spacing
+\usepackage{cite}    % Vancouver-style numbered citations [1], [1-3]
+\usepackage{etoolbox}
+\usepackage{hyperref} % Keep hyperref loaded last
+
+% Shared caption style for both figures and tables
+\captionsetup{
+	font=small,             % Same smaller publication font size
+	labelfont=bf,           % Bold "Figure X:" and "Table X:"
+	aboveskip=1pt,          % Space between plot and caption (for figures)
+	belowskip=1pt           % Space between caption and \toprule (for tables)
+}
+% Tighter vertical spacing around [H] floats (figures and tables)
+\setlength{\intextsep}{6pt}
+
+% Color definitions
+\definecolor{primary}{HTML}{1E3A8A}
+\definecolor{muted}{HTML}{475569}
+
+% Hyperlink styling
+\hypersetup{
+	colorlinks=true,
+	linkcolor=black,        % Keeps TOC and section links black
+	urlcolor=primary,
+	citecolor=primary       % Colors only the number inside [1] in STEM blue
+}
+
+% Color reference numbers in [Nr.] in STEM blue
+\makeatletter
+\renewcommand{\@biblabel}[1]{[\textcolor{primary}{#1}]}
+\makeatother
+
+% Add slight vertical gap between References heading and first entry
+\newif\iffirstbib
+\firstbibtrue
+\pretocmd{\bibitem}{%
+	\iffirstbib
+	\vspace{0.5em} % Adjust gap size 
+	\global\firstbibfalse
+	\fi
+}{}{}
+
+% Fully clickable STEM blue Figure and Table references
+\newcommand{\figref}[1]{\hyperref[#1]{\textcolor{primary}{Figure~\ref*{#1}}}}
+\newcommand{\tabref}[1]{\hyperref[#1]{\textcolor{primary}{Table~\ref*{#1}}}}
+\newcommand{\tabsref}[2]{\hyperref[#1]{\textcolor{primary}{Tables~\ref*{#1}}}--\hyperref[#2]{\textcolor{primary}{\ref*{#2}}}}
+
+% Heading spacing
+\titlespacing*{\section}{0pt}{2.5ex plus 1ex minus .2ex}{0.7ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{2.5ex plus .8ex minus .2ex}{0.2ex plus .2ex}
+\titlespacing*{\subsubsection}{0pt}{2.5ex plus .8ex minus .2ex}{0.2ex plus .2ex}
+
+% Table and Figure spacing
+\setlength{\intextsep}{6pt}
+\newcommand{\abovefloat}{6pt}
+\newcommand{\belowfloat}{-6pt}
+
+\makeatletter
+% Gap above [H] floats
+\pretocmd{\@float@origbegin}{\vskip\abovefloat\relax}{}{}
+
+% Gap below [H] floats (actual hook used by the float package for [H])
+\apptocmd{\float@endH}{\vskip\belowfloat\relax}{}{}
+\makeatother
+
+%-----------------------------------------
+% BEGIN DOCUMENT
+%-----------------------------------------
+\begin{document}
+	
+	\begin{titlepage}
+		\centering
+		\vspace*{1cm}
+		{\large \bfseries University of Glasgow}\\
+		{\normalsize College of Science \& Engineering}\\
+		{\normalsize School of Mathematics \& Statistics}\\
+		\vspace{2.2cm}
+		{\Large Big Data Analytics (STATS 5016) -- R Project \par}
+		\vspace{2.2cm}
+		{\huge \bfseries Implementation and Evaluation of Stochastic Optimization Algorithms from Scratch for Linear Regression \par}
+		\vspace{2.2cm}
+		{\Large Technical Report \par}
+		\vspace{2.2cm}
+		\begin{tabular}{rl}
+			\textbf{Author:} & Ernst Werner \\
+			\textbf{Language:} & R (Statistical Computing) \\
+			\textbf{Repository:} & \url{https://github.com/Ernst90/Project-Big-Data-Analytics} \\
+		\end{tabular}
+		
+		\vfill
+		\begin{minipage}{\textwidth}
+			\footnotesize \textbf{Note:} This document is a re-uploaded, sanitized copy of an original coursework submission; personal details, student identification, and proprietary university assignment prompts have been removed for privacy and copyright compliance.
+		\end{minipage}
+	\end{titlepage}
+	
+	% Add content list at same page
+	{
+		\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{1em}{}
+		\tableofcontents
+	}
+	{
+		\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{1em}{}
+		\listoffigures
+	}
+	{
+		\titleformat{\section}{\normalfont\large\bfseries}{\thesection}{1em}{}
+		\listoftables
+	}
+	\clearpage
+
+	\section{Executive Summary}
+	This report documents the implementation, hyperparameter tuning, and empirical evaluation of modern stochastic optimization algorithms in R using linear regression as a benchmark model. To make the underlying mechanics transparent from the ground up, seven gradient-based optimizers were implemented from scratch:
+	\begin{itemize}
+		\item Gradient Descent (GD)
+		\item Stochastic Gradient Descent (SGD)
+		\item SGD with Momentum (MSGD)
+		\item SGD with Nesterov Accelerated Gradient (NAGSGD)
+		\item AdaGrad
+		\item RMSProp
+		\item Adam
+	\end{itemize}
+	The evaluation was carried out on both a synthetic dataset ($n = 1,000$) and a real-world meteorological dataset ($n = 96,453$). Ordinary Least Squares (OLS) estimates computed via R's \texttt{lm()} function served as the exact analytical baseline. The results confirm that stochastic algorithms substantially reduce computational overhead per step via mini-batch sampling while converging reliably toward the global optimum when properly tuned.
+	
+	\section{Introduction and Objectives}
+	When fitting statistical models to large-scale datasets, deterministic batch Gradient Descent quickly encounters computational bottlenecks because the entire dataset must be traversed at every iteration. Stochastic optimization methods overcome this limitation by estimating the gradient of the objective function at each step using a randomly sampled subset (mini-batch) of the data.
+	
+	The primary objectives of this project are to:
+	\begin{itemize}
+		\item Implement the formal mathematical update rules of seven established optimization algorithms from scratch in R.
+		\item Analyze the influence of learning rates, momentum factors, and adaptive variance scaling on optimization trajectories.
+		\item Compare convergence speed, parameter accuracy, and stability across varying data sizes and parameter dimensions.
+	\end{itemize}
+	
+	\section{Mathematical Formulation of the Optimizers}
+	Let $J(\theta, D)$ denote the cost function parameterized by an $n_\theta$-dimensional parameter vector $\theta$ over a dataset $D$ of $n_d$ observations, with gradient $\nabla_\theta J(\theta, D)$ with respect to $\theta$. For linear regression, the data are represented as $D := \{X, y\}$, where $X$ is the $n_d \times n_\theta$ design matrix and $y$ is the $n_d$-length target vector. At step $k$, stochastic methods draw a random subset $D_s^{(k)}$ of size $s$ without replacement from $D$ to evaluate the gradient on the mini-batch.
+	
+	\subsection{Gradient Descent (GD)}
+	Given the parameter approximation $\theta^{(k-1)}$ at step $k-1$, batch Gradient Descent updates $\theta^{(k)}$ over the full dataset $D$ using a positive learning rate $a > 0$:
+	\begin{equation}
+		\theta^{(k)} := \theta^{(k-1)} - a \nabla_\theta J\left(\theta^{(k-1)}, D\right)
+	\end{equation}
+	
+	\subsection{Stochastic Gradient Descent (SGD)}
+	To lower per-iteration computational cost when $n_d$ or $n_\theta$ is large, SGD evaluates the gradient on a sampled subset $D_s^{(k)}$ of size $s$ at step $k$:
+	\begin{equation}
+		\theta^{(k)} := \theta^{(k-1)} - a \nabla_\theta J\left(\theta^{(k-1)}, D_s^{(k)}\right)
+	\end{equation}
+	
+	\subsection{SGD with Momentum (MSGD)}
+	MSGD introduces a momentum vector $m^{(k)}$ as a moving average of mini-batch gradients governed by a memory factor $b \in (0, 1)$ and learning rate $a > 0$, requiring an initial value $m^{(0)}$ at step $k = 1$ \cite{sutskever2013}:
+	\begin{align}
+		m^{(k)} &:= b m^{(k-1)} + (1 - b) \nabla_\theta J\left(\theta^{(k-1)}, D_s^{(k)}\right) \\
+		\theta^{(k)} &:= \theta^{(k-1)} - a m^{(k)}
+	\end{align}
+	
+	\subsection{SGD with Nesterov Accelerated Gradient (NAGSGD)}
+	NAGSGD modifies MSGD by evaluating the cost function gradient at the look-ahead position $\theta^{(k-1)} - a b m^{(k-1)}$ rather than $\theta^{(k-1)}$, given learning rate $a > 0$, memory factor $b \in (0, 1)$, and initial momentum $m^{(0)}$ \cite{nesterov1983}:
+	\begin{align}
+		m^{(k)} &:= b m^{(k-1)} + (1 - b) \nabla_\theta J\left(\theta^{(k-1)} - a b m^{(k-1)}, D_s^{(k)}\right) \\
+		\theta^{(k)} &:= \theta^{(k-1)} - a m^{(k)}
+	\end{align}
+	
+	\subsection{AdaGrad}
+	Writing $g^{(k)} := \nabla_\theta J(\theta^{(k)}, D_s^{(k)})$ and accumulating outer products $G^{(k)} := \sum_{l=0}^k g^{(l)} \times g^{(l)}$ from an initial state $G^{(0)}$ yields the matrix update with learning rate $a > 0$, small positive smoothing constant $\epsilon$ (typically $10^{-8}$), and element-wise (Hadamard) operations $\odot$ \cite{duchi2011}:
+	\begin{equation}
+		\theta^{(k)} := \theta^{(k-1)} - a \left(\text{diag}\left(G^{(k-1)}\right) + \epsilon\right)^{\odot (-0.5)} \odot g^{(k-1)}
+	\end{equation}
+	
+	In coordinate form, letting $g_j^{(k)} := \partial J(\theta^{(k)}, D_s^{(k)}) / \partial \theta_j$ denote the $j$-th partial derivative and $G_{jj}^{(k)} = \sum_{l=0}^k \left(g_j^{(l)}\right)^2$ the $(j,j)$-th diagonal entry, the update for parameter $\theta_j^{(k)}$ is:
+	\begin{equation}
+		\theta_j^{(k)} := \theta_j^{(k-1)} - \frac{a}{\sqrt{G_{jj}^{(k-1)} + \epsilon}} g_j^{(k-1)}
+	\end{equation}
+	
+	\subsection{RMSProp}
+	Applies an exponentially weighted moving average $v_j^{(k)}$ to squared gradients using memory factor $c \in (0, 1)$ and initial vector $v^{(0)}$ of length $n_\theta$ to avoid monotonic step-size shrinkage \cite{hinton2012rmsprop}:
+	\begin{align}
+		v_j^{(k)} &:= c v_j^{(k-1)} + (1 - c) \left(g_j^{(k-1)}\right)^2 \\
+		\theta_j^{(k)} &:= \theta_j^{(k-1)} - \frac{a}{\sqrt{v_j^{(k)} + \epsilon}} g_j^{(k-1)}
+	\end{align}
+	
+	\subsection{Adam}
+	Adam maintains moving averages of both gradients ($m_j^{(k)}$, memory factor $b \in (0, 1)$) and squared gradients ($v_j^{(k)}$, memory factor $c \in (0, 1)$) from initial states $m^{(0)}$ and $v^{(0)}$, and applies bias corrections $\hat{m}_j^{(k)}$ and $\hat{v}_j^{(k)}$ to counteract zero-initialization bias \cite{kingma2015}:
+	\begin{align}
+		m_j^{(k)} &:= b m_j^{(k-1)} + (1 - b) g_j^{(k-1)} \\
+		v_j^{(k)} &:= c v_j^{(k-1)} + (1 - c) \left(g_j^{(k-1)}\right)^2 \\
+		\hat{m}_j^{(k)} &:= \frac{m_j^{(k)}}{1 - b^k} \\
+		\hat{v}_j^{(k)} &:= \frac{v_j^{(k)}}{1 - c^k} \\
+		\theta_j^{(k)} &:= \theta_j^{(k-1)} - \frac{a}{\sqrt{\hat{v}_j^{(k)}} + \epsilon} \hat{m}_j^{(k)}
+	\end{align}
+	
+	\section{Datasets and Experimental Setup}
+	To ensure numerical stability and put predictors on a comparable scale, all explanatory variables (covariates) were standardized to zero mean and unit variance ($\mu = 0, \sigma = 1$) prior to constructing the design matrix $X$, including a leading column of ones for the intercept term. An overview of both experimental setups is summarized in \tabref{tab:datasets}. All optimizers started from identical initial parameter vectors $\theta^{(0)}$ within each experiment so convergence behavior could be evaluated on equal footing, while internal state vectors ($\mathbf{m}^{(0)} = \mathbf{0}_{n_\theta}$, $\mathbf{v}^{(0)} = \mathbf{0}_{n_\theta}$, and $\operatorname{diag}(G^{(0)}) = \mathbf{0}_{n_\theta}$) were initialized as zero vectors of length $n_\theta$ alongside the smoothing constant $\epsilon = 10^{-8}$ to prevent division by zero.
+	
+	\begin{table}[H]
+		\centering
+		\caption{Overview of evaluated datasets and experimental configurations.}
+		\label{tab:datasets}
+		\renewcommand{\arraystretch}{1.15}
+		\begin{tabularx}{\textwidth}{l >{\hsize=0.82\hsize\raggedright\arraybackslash}X >{\hsize=1.18\hsize\raggedright\arraybackslash}X}
+			\toprule
+			\textbf{Property} & \textbf{Experiment 1: Synthetic Data} & \textbf{Experiment 2:} \newline \textbf{Szeged Weather Data} \\
+			\midrule
+			Data Source & Simulated dataset & Public Kaggle dataset (2006--2016) \cite{szeged} \\
+			Sample Size ($n_d$) & $1,000$ observations & $96,453$ observations \\
+			Model Structure & Simple linear regression ($n_\theta = 2$) & Multiple linear regression \newline (\mbox{$n_\theta = 6$}) \\
+			Target Variable ($y$) & Continuous response variable & Apparent temperature (\texttt{apparent\_temperature}) \\
+			Covariates & $1$ standardized covariate & $5$ standardized covariates: \texttt{temperature}, \texttt{humidity}, \texttt{wind\_speed}, \texttt{wind\_bearing}, \texttt{pressure} \\
+			Initial Vector $\theta^{(0)}$ & $(7, -8)^T$ & $(-5, -3, 4, 1, 10, -9)^T$ \\
+			Iterations / Batch Size & $100$ iterations, $s = 100$ & $200$ iterations ($70$ for GD), \mbox{$s = 1,000$} \\
+			\bottomrule
+		\end{tabularx}
+	\end{table}
+	In Experiment 2, batch GD was run for $70$ iterations (compared to $200$ mini-batch iterations for the stochastic methods) because evaluating the full-dataset gradient across all $96,453$ observations at every step carries a substantially higher computational cost -- a bottleneck that becomes even more pronounced on larger datasets.
+	
+	\section{Results and Discussion}
+	This section presents the performance of all seven gradient-based optimizers across both experimental regimes: a low-dimensional synthetic dataset ($n = 1,000$, $n_\theta = 2$) and a large-scale real-world weather dataset ($n = 96,453$, $n_\theta = 6$). We first summarize the tuned hyperparameter configurations before examining cost convergence and parameter trajectories in detail.
+	
+\subsection{Hyperparameter Tuning}
+In both experiments, the learning rate $a$, momentum/first-moment decay $b$, and squared-gradient decay $c$ were systematically tuned to achieve rapid and stable convergence toward the exact least-squares reference solution (\texttt{lm()}), as summarized in \tabref{tab:hyperparams}. Scaling from the small synthetic dataset to the larger six-parameter weather dataset required higher learning rates $a$ across all algorithms. Notably, the adaptive algorithms (AdaGrad, RMSProp, Adam) proved substantially more sensitive to minor variations in $a$ than GD, SGD, and MSGD.
+\begin{table}[H]
+	\centering
+	\caption{Tuned hyperparameter configurations across both experiments.}
+	\label{tab:hyperparams}
+	\begin{tabular}{lll}
+		\toprule
+		\textbf{Optimizer} & \textbf{Experiment 1 ($n = 1,000$)} & \textbf{Experiment 2 ($n = 96,453$)} \\
+		\midrule
+		GD      & $a = 0.28$ & $a = 0.60$ \\
+		SGD     & $a = 0.085$ & $a = 0.50$ \\
+		MSGD    & $a = 0.105,\; b = 0.27$ & $a = 0.26,\; b = 0.75$ \\
+		NAGSGD  & $a = 0.155,\; b = 0.58$ & $a = 0.50,\; b = 0.60$ \\
+		AdaGrad & $a = 1.50$ & $a = 2.60$ \\
+		RMSProp & $a = 0.054,\; c = 0.999$ & $a = 0.208,\; c = 0.999$ \\
+		Adam    & $a = 0.45,\; b = 0.554,\; c = 0.999$ & $a = 0.45,\; b = 0.60,\; c = 0.999$ \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+\textbf{Note:} Hyperparameters were selected manually rather than through automated search procedures (such as grid or random search) in order to build an intuitive understanding of each algorithm's update dynamics and stability properties.
+
+\subsection{Experiment 1: Parameter Estimation on the Synthetic Dataset}
+On the two-parameter synthetic dataset ($n = 1,000$), all optimizers were initialized at $\theta^{(0)} = (7, -8)^T$. They were also executed for $100$ iterations with mini-batch size $s = 100$. Because the standardized loss surface is smooth and well-conditioned, all seven optimizers converge closely to the analytical ordinary least-squares (\texttt{lm()}) solution $(\theta_0, \theta_1) = (-0.9340, 1.3751)$ (\tabref{tab:exp1_cost_iters} and~\tabref{tab:exp1_coefficients}). Deterministic GD matches the exact least-squares estimates to four decimal places. It maintains a constant cost of $0.8067$ from iteration 30 onward. By contrast, stochastic and adaptive methods settle in a tight neighborhood around the optimum with minor mini-batch sampling variance. Their terminal costs at $n_{\text{iter}} = 100$ range from $0.7804$ for RMSProp to $1.0913$ for NAGSGD.
+
+\begin{table}[H]
+	\centering
+	\caption{Cost function values over the first 70 iterations in Experiment 1.}
+	\label{tab:exp1_cost_iters}
+	\footnotesize
+	\begin{tabular}{lrrrrrrr}
+		\toprule
+		\textbf{Iteration} & \textbf{GD} & \textbf{SGD} & \textbf{MSGD} & \textbf{NAGSGD} & \textbf{AdaGrad} & \textbf{RMSProp} & \textbf{Adam} \\
+		\midrule
+		10  & 1.0113 & 19.6125 & 10.4115 & 6.5084 & 12.1408 & 7.9790 & 26.5290 \\
+		20  & 0.8070 &  3.1039 &  1.8521 & 1.1370 &  2.8315 & 1.9550 &  5.1629 \\
+		30  & 0.8067 &  1.1207 &  0.8707 & 0.8000 &  1.5945 & 1.2231 &  1.4185 \\
+		40  & 0.8067 &  0.8418 &  0.8252 & 0.9390 &  0.7196 & 0.9115 &  0.7881 \\
+		50  & 0.8067 &  0.9051 &  0.9233 & 0.6661 &  0.8343 & 1.0898 &  0.7885 \\
+		60  & 0.8067 &  0.7956 &  0.7230 & 0.5399 &  0.9215 & 0.9302 &  0.8819 \\
+		70  & 0.8067 &  0.8922 &  0.8409 & 0.7889 &  0.9419 & 0.7061 &  0.7819 \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\caption{Final regression parameter estimates and terminal cost values ($C_{n=100}$) in Experiment 1.}
+	\label{tab:exp1_coefficients}
+	\footnotesize
+	\begin{tabular}{lrrrrrrrr}
+		\toprule
+		\textbf{Parameter} & \textbf{LM} & \textbf{GD} & \textbf{SGD} & \textbf{MSGD} & \textbf{NAGSGD} & \textbf{AdaGrad} & \textbf{RMSProp} & \textbf{Adam} \\
+		\midrule
+		$\theta_0$ & $-0.9340$ & $-0.9340$ & $-0.9055$ & $-0.9660$ & $-0.9210$ & $-0.8806$ & $-0.9088$ & $-1.0092$ \\
+		$\theta_1$ & $1.3751$ & $1.3751$ & $1.3372$ & $1.3304$ & $1.3810$ & $1.3631$ & $1.3125$ & $1.3667$ \\
+		\midrule
+		\textbf{Cost} & --- & $\mathbf{0.8067}$ & $\mathbf{0.8380}$ & $\mathbf{0.8265}$ & $\mathbf{1.0913}$ & $\mathbf{0.9673}$ & $\mathbf{0.7804}$ & $\mathbf{0.8334}$ \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\subsection{Experiment 1: Convergence Trajectories and Cost Decay}
+Evaluating the cost decay curves (left) and parameter trajectories in the $(\theta_0, \theta_1)$ plane (right) in \figref{fig:exp1_combined} highlights three key findings:
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.92\textwidth]{exp1_overview_1x2.pdf}
+	\caption{Results on the synthetic dataset ($n = 1,000$): cost function decay (left) and $\theta_0$ vs. $\theta_1$ trajectories vs. OLS solution in black (right).}
+	\label{fig:exp1_combined}
+\end{figure}
+
+\begin{itemize}
+	\item \textbf{Convergence Speed:} Deterministic GD converges fastest overall. It drops to a cost of $1.0113$ by iteration 10 and stabilizes at $0.8067$ by iteration 20. Among the stochastic methods, NAGSGD ($6.5084$ at iteration 10) and RMSProp ($7.9790$) decay most rapidly. They are followed by MSGD ($10.4115$), AdaGrad ($12.1408$), SGD ($19.6125$), and Adam ($26.5290$). All methods reach the stationary cost plateau around the 40th iteration.
+	\item \textbf{Cost Fluctuations:} Stochastic and adaptive methods evaluate gradients on $10\,\%$ mini-batches ($s = 100$). As a result, their cost curves show visible step-to-step fluctuations during the initial descent. This is most notable for Adam, which briefly rises on its second step before decaying, as well as for SGD. By contrast, full-batch GD decays monotonically without noise.
+	\item \textbf{Parameter Trajectories:} In the $(\theta_0, \theta_1)$ phase plane (right panel), all optimizers follow nearly linear paths. They move from $\theta^{(0)} = (7, -8)^T$ directly toward the black OLS marker at $(-0.9340, 1.3751)$. Momentum-based methods (SGD, MSGD, NAGSGD) track slightly above the main diagonal. Meanwhile, adaptive methods (AdaGrad, RMSProp, Adam) curve slightly below it with minor local wiggles near the optimum.
+\end{itemize}
+
+\subsection{Experiment 2: Parameter Estimation on the Weather Dataset}
+\tabref{tab:exp2_cost_iters} and \tabref{tab:exp2_coefficients} summarize the intermediate cost progression and final estimated regression coefficients $\theta_0, \dots, \theta_5$ on the six-parameter weather dataset ($n = 96,453$). Even with a mini-batch size of $s = 1,000$ (roughly $1\,\%$ of the dataset), all stochastic algorithms converge closely to the analytical \texttt{lm()} solution, while deterministic GD reproduces the exact OLS coefficients and settles at a steady cost of $0.5809$ by iteration 30. Compared to Experiment 1, the higher-dimensional parameter space and smaller relative mini-batch fraction produce slightly wider terminal dispersion on harder-to-identify parameters such as $\theta_3$ (ranging from $-0.8238$ for RMSProp to $-0.5640$ for AdaGrad vs. $-0.6615$ for OLS).
+
+\begin{table}[H]
+	\centering
+	\caption{Cost function values over the first 70 iterations in Experiment 2.}
+	\label{tab:exp2_cost_iters}
+	\footnotesize
+	\begin{tabular}{lrrrrrrr}
+		\toprule
+		\textbf{Iteration} & \textbf{GD} & \textbf{SGD} & \textbf{MSGD} & \textbf{NAGSGD} & \textbf{AdaGrad} & \textbf{RMSProp} & \textbf{Adam} \\
+		\midrule
+		10  & 0.7297 & 0.9282 & 8.7290 & 1.3473 & 24.8663 & 1.2282 & 155.3571 \\
+		20  & 0.5828 & 0.6345 & 1.3928 & 0.6033 &  6.2311 & 0.6040 &  58.5282 \\
+		30  & 0.5809 & 0.5410 & 0.6890 & 0.5469 &  2.4960 & 0.5921 &  22.7644 \\
+		40  & 0.5809 & 0.5693 & 0.6016 & 0.5527 &  1.1391 & 0.6059 &  10.5696 \\
+		50  & 0.5809 & 0.5515 & 0.5779 & 0.6374 &  0.8284 & 0.5305 &   4.8025 \\
+		60  & 0.5809 & 0.5771 & 0.5675 & 0.6016 &  0.6442 & 0.6308 &   2.4942 \\
+		70  & 0.5809 & 0.5670 & 0.6430 & 0.5584 &  0.6405 & 0.5926 &   1.3543 \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\begin{table}[H]
+	\centering
+	\caption{Final regression parameter estimates and terminal cost values ($C_{n=200}$) in Experiment 2.}
+	\label{tab:exp2_coefficients}
+	\footnotesize
+	\begin{tabular}{lrrrrrrrr}
+		\toprule
+		\textbf{Param.} & \textbf{LM} & \textbf{GD} & \textbf{SGD} & \textbf{MSGD} & \textbf{NAGSGD} & \textbf{AdaGrad} & \textbf{RMSProp} & \textbf{Adam} \\
+		\midrule
+		$\theta_0$ & $10.8550$ & $10.8550$ & $10.8641$ & $10.8526$ & $10.8806$ & $10.8573$ & $10.8645$ & $10.8474$ \\
+		$\theta_1$ & $10.7502$ & $10.7502$ & $10.7664$ & $10.7242$ & $10.7310$ & $10.7363$ & $10.7378$ & $10.7628$ \\
+		$\theta_2$ & $0.2023$  & $0.2023$  & $0.1985$  & $0.2158$  & $0.2280$  & $0.1857$  & $0.1858$  & $0.1945$  \\
+		$\theta_3$ & $-0.6615$ & $-0.6615$ & $-0.6682$ & $-0.6603$ & $-0.6649$ & $-0.5640$ & $-0.8238$ & $-0.6748$ \\
+		$\theta_4$ & $0.0569$  & $0.0569$  & $0.0431$  & $0.0445$  & $0.0585$  & $0.0589$  & $0.0362$  & $0.0735$  \\
+		$\theta_5$ & $0.0231$  & $0.0231$  & $0.0451$  & $0.0218$  & $0.0388$  & $0.0262$  & $-0.0052$ & $0.0307$  \\
+		\midrule
+		\textbf{Cost} & --- & $\mathbf{0.5809}$ & $\mathbf{0.6218}$ & $\mathbf{0.6014}$ & $\mathbf{0.5886}$ & $\mathbf{0.5899}$ & $\mathbf{0.6015}$ & $\mathbf{0.5528}$ \\
+		\bottomrule
+	\end{tabular}
+\end{table}
+
+\subsection{Experiment 2: Convergence Trajectories and Cost Decay}
+Evaluating the cost decay curves and the three 2D parameter phase projections in \figref{fig:exp2_combined} highlights three key findings:
+
+\begin{figure}[H]
+	\centering
+	\includegraphics[width=0.92\textwidth]{exp2_overview_2x2.pdf}
+	\caption{Results on the weather dataset ($n = 96{,}453$): cost decay (top left) and parameter trajectories vs. OLS solution in black for $\theta_1$ vs. $\theta_2$ (top right), $\theta_2$ vs. $\theta_3$ (bottom left), and $\theta_3$ vs. $\theta_4$ (bottom right).}
+	\label{fig:exp2_combined}
+\end{figure}
+
+\begin{itemize}
+	\item \textbf{Convergence Speed:} As seen in the top-left panel and \tabref{tab:exp2_cost_iters}, GD, SGD, and RMSProp reduce the cost most rapidly. They drop from roughly $350$ to around $0.73$--$1.23$ within the first 10 iterations. NAGSGD ($1.3473$) and MSGD ($8.7290$) stabilize by iteration 20--30, with MSGD showing a small momentum bump around iterations 10--15. By contrast, AdaGrad ($24.8663$ at iteration 10) requires roughly 40--50 iterations. Adam ($155.3571$ at iteration 10; $1.3543$ at iteration 70) decays substantially more gradually.
+	\item \textbf{Trajectory Paths and Oscillations:} Across all three phase projections, every optimizer converges to the OLS optimum (black dot). However, their geometric paths differ markedly. In the $(\theta_1, \theta_2)$ plane (top right), all methods initially move toward negative $\theta_2$ before turning sharply upward toward $(0.2023, 10.7502)$. MSGD overshoots furthest to the left in this view. In the $(\theta_2, \theta_3)$ and $(\theta_3, \theta_4)$ planes (bottom left and bottom right), SGD follows a clean, direct path. Meanwhile, AdaGrad and Adam exhibit pronounced mid-trajectory zig-zags, and MSGD and NAGSGD trace smooth overshooting loops around the optimum.
+	\item \textbf{Adaptive Excursions:} RMSProp exhibits large initial excursions before damping down. This is most visible in the $(\theta_2, \theta_3)$ panel, where its first update jumps sharply to $\theta_3 < -5$. It also appears in the $(\theta_3, \theta_4)$ panel, where $\theta_3$ swings below $-5$ and above $+0.5$ before settling onto the OLS target. This behavior reflects aggressive early step scaling when the running squared-gradient accumulator $v_t$ ($c = 0.999$) has not yet built up sufficient history.
+\end{itemize}
+
+\section{Conclusion}
+This project compares deterministic, stochastic, and adaptive first-order optimizers for linear regression. Evaluation spans both a low-dimensional synthetic dataset ($n = 1,000$) and a large-scale weather dataset ($n = 96,453$). Across both settings, all seven methods converge toward the analytical least-squares (\texttt{lm()}) solution. Deterministic GD matches the exact OLS estimates smoothly. By contrast, stochastic and adaptive methods show mini-batch jitter, occasional trajectory oscillations or early excursions, and higher sensitivity to learning-rate choices. In the weather experiment, mini-batch optimization ($s = 1,000$, roughly $1\%$ of the data) reaches close parameter approximations without full-dataset gradients at every step. Overall, the results highlight a clear trade-off among computational cost, convergence smoothness, and hyperparameter tuning effort.
+
+\clearpage
+
+\bibliographystyle{unsrt} % Preserves citation order 
+\bibliography{references}
+
+	
+\end{document}
